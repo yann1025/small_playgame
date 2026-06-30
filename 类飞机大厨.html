@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>✈️ 飞机大厨 - 空中餐厅</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+body {
+    background: #0f0f23;
+    font-family: 'Segoe UI', 'PingFang SC', sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+#gameContainer {
+    position: relative;
+    width: 950px;
+    height: 700px;
+    background: linear-gradient(180deg, #87CEEB 0%, #B0E0E6 20%, #D8D8D8 100%);
+    border-radius: 15px;
+    overflow: hidden;
+    box-shadow: 0 0 50px rgba(0,0,0,0.6);
+}
+
+/* 顶部状态栏 */
+.status-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 48px;
+    background: linear-gradient(135deg, #1a2a3a, #2c3e50);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 15px;
+    z-index: 100;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+}
+
+.stat {
+    color: white;
+    font-size: 15px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.stat .val { color: #FFD700; }
+.stat.danger .val { color: #e74c3c; animation: pulse 0.5s infinite alternate; }
+
+@keyframes pulse { to { transform: scale(1.2); } }
+
+.level-info { color: #5dade2; font-size: 16px; }
+.target-info { color: #aaa; font-size: 12px; }
+
+/* 关卡进度条 */
+.progress-bar-wrap {
+    position: absolute;
+    top: 48px; left: 0; right: 0;
+    height: 6px;
+    background: #222;
+    z-index: 100;
+}
+.progress-fill-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #27ae60, #f1c40f, #e74c3c);
+    transition: width 0.5s;
+    width: 0%;
+}
+
+/* 客舱区域 - 修复气泡遮挡 */
+.cabin-area {
+    position: absolute;
+    top: 54px; left: 0; right: 0;
+    height: 370px;
+    background: linear-gradient(180deg, #D0D0D0 0%, #C0C0C0 100%);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.cabin-interior {
+    position: relative;
+    padding: 55px 15px 15px 15px; /* 顶部留出气泡空间 */
+    min-height: 100%;
+}
+
+/* 座位排 */
+.seat-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+    gap: 15px;
+    position: relative;
+}
+
+.seat-group {
+    display: flex;
+    gap: 6px;
+}
+
+.aisle {
+    width: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #888;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.seat {
+    width: 85px;
+    height: 70px;
+    background: linear-gradient(180deg, #4A90D9, #357ABD);
+    border-radius: 8px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #2E6DA4;
+    cursor: pointer;
+    transition: all 0.15s;
+    overflow: visible !important;
+}
+
+.seat.empty {
+    background: linear-gradient(180deg, #999, #888);
+    border-color: #777;
+    cursor: default;
+    opacity: 0.5;
+}
+
+.seat .passenger { font-size: 26px; line-height: 1; }
+.seat .seat-num {
+    position: absolute;
+    top: 2px; left: 4px;
+    font-size: 8px;
+    color: rgba(255,255,255,0.5);
+}
+
+.seat:hover:not(.empty) { transform: scale(1.06); z-index: 5; }
+
+.seat.served { border-color: #27ae60; background: linear-gradient(180deg, #2ecc71, #27ae60); }
+.seat.waiting-input { border-color: #f39c12; box-shadow: 0 0 12px rgba(243,156,18,0.6); }
+
+/* 订单气泡 - 确保可见 */
+.order-bubble {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: white;
+    border-radius: 15px;
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.25);
+    white-space: nowrap;
+    z-index: 20;
+    font-size: 20px;
+    min-width: 40px;
+    justify-content: center;
+    border: 2px solid #ddd;
+    pointer-events: none;
+}
+
+.order-bubble::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 7px solid transparent;
+    border-top-color: white;
+}
+
+/* 耐心条 */
+.patience-bar {
+    position: absolute;
+    bottom: -6px;
+    left: 8px;
+    right: 8px;
+    height: 4px;
+    background: #333;
+    border-radius: 2px;
+    overflow: hidden;
+}
+.patience-fill {
+    height: 100%;
+    background: #27ae60;
+    border-radius: 2px;
+    transition: width 0.2s, background 0.3s;
+    width: 100%;
+}
+.patience-fill.warn { background: #f39c12; }
+.patience-fill.danger { background: #e74c3c; }
+
+.order-bubble.urgent {
+    border-color: #e74c3c;
+    animation: urgentPulse 0.4s infinite alternate;
+}
+
+@keyframes urgentPulse {
+    from { box-shadow: 0 3px 12px rgba(231,76,60,0.3); transform: translateX(-50%) scale(1); }
+    to { box-shadow: 0 3px 20px rgba(231,76,60,0.7); transform: translateX(-50%) scale(1.05); }
+}
+
+/* 厨房区域 */
+.kitchen-area {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 276px;
+    background: linear-gradient(0deg, #252525, #333);
+    border-top: 3px solid #555;
+}
+
+.kitchen-header {
+    height: 32px;
+    background: linear-gradient(180deg, #8B7355, #6B5340);
+    border-bottom: 2px solid #4a3728;
+    display: flex;
+    align-items: center;
+    padding: 0 15px;
+    justify-content: space-between;
+}
+
+.kitchen-header span { color: #ddd; font-size: 13px; font-weight: bold; }
+.kitchen-header .hint { color: #aaa; font-size: 11px; }
+
+/* 食材工作台 */
+.stations-area {
+    position: absolute;
+    top: 38px; left: 8px; right: 8px;
+    bottom: 62px;
+    display: flex;
+    gap: 5px;
+    justify-content: center;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.station {
+    width: 72px;
+    height: 90px;
+    background: linear-gradient(180deg, #4a4a4a, #333);
+    border-radius: 8px;
+    border: 2px solid #555;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.station:hover { transform: scale(1.06); border-color: #FFD700; box-shadow: 0 0 12px rgba(255,215,0,0.4); }
+.station:active { transform: scale(0.94); }
+.station .icon { font-size: 28px; margin-bottom: 2px; }
+.station .label { color: #bbb; font-size: 10px; text-align: center; }
+.station .cook-time { color: #888; font-size: 9px; }
+
+.station.cooking { border-color: #FF6B35; box-shadow: 0 0 15px rgba(255,107,53,0.5); }
+.station.cooking .icon { animation: cookBounce 0.4s infinite alternate; }
+
+@keyframes cookBounce {
+    from { transform: translateY(0); }
+    to { transform: translateY(-3px); }
+}
+
+.station .prog-bar {
+    position: absolute;
+    bottom: 4px;
+    left: 6px; right: 6px;
+    height: 5px;
+    background: #222;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.station .prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #FF6B35, #FFD700);
+    border-radius: 3px;
+    width: 0%;
+}
+
+/* 托盘 */
+.tray-area {
+    position: absolute;
+    bottom: 6px; left: 8px; right: 8px;
+    height: 52px;
+    background: linear-gradient(180deg, #4a4a4a, #3a3a3a);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 6px;
+    border: 2px solid #555;
+}
+
+.tray-label { color: #aaa; font-size: 11px; margin-right: 4px; white-space: nowrap; }
+
+.tray-slot {
+    width: 40px; height: 40px;
+    background: #2a2a2a;
+    border-radius: 6px;
+    border: 2px dashed #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.tray-slot.has-item { border: 2px solid #FFD700; background: #3a3a2a; }
+.tray-slot.has-item:hover { transform: scale(1.1); }
+.tray-slot.selected { border-color: #00ff00; box-shadow: 0 0 12px rgba(0,255,0,0.6); background: #2a3a2a; }
+
+.tray-actions { margin-left: auto; display: flex; gap: 6px; }
+
+.btn-small {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: bold;
+    color: white;
+    transition: all 0.2s;
+}
+
+.btn-small:hover { transform: scale(1.05); }
+.btn-trash { background: #c0392b; }
+.btn-trash:hover { background: #e74c3c; }
+.btn-auto { background: #2980b9; }
+.btn-auto:hover { background: #3498db; }
+
+/* 连击 */
+.combo-display {
+    position: absolute;
+    top: 62px; right: 12px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #FFD700;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.6);
+    z-index: 50;
+}
+
+.combo-display.pop { animation: comboPop 0.3s ease-out; }
+@keyframes comboPop { 50% { transform: scale(1.4); } }
+
+/* 进度提示 */
+.level-progress {
+    position: absolute;
+    top: 60px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.75);
+    color: white;
+    padding: 8px 24px;
+    border-radius: 20px;
+    font-size: 14px;
+    z-index: 150;
+    white-space: nowrap;
+    text-align: center;
+    pointer-events: none;
+    transition: opacity 0.5s;
+}
+
+/* 弹出得分 */
+.score-popup {
+    position: absolute;
+    font-size: 18px;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+    pointer-events: none;
+    animation: scoreFloat 1.3s ease-out forwards;
+    z-index: 200;
+    white-space: nowrap;
+}
+
+@keyframes scoreFloat {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-55px) scale(1.3); }
+}
+
+/* 覆盖画面 */
+.overlay-screen {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.88);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 500;
+}
+
+.overlay-screen h1 { font-size: 46px; color: #FFD700; margin-bottom: 5px; }
+.overlay-screen h2 { font-size: 30px; margin-bottom: 8px; }
+.overlay-screen p { color: #ccc; font-size: 15px; margin-bottom: 6px; text-align: center; max-width: 550px; line-height: 1.5; }
+
+.overlay-screen .final-score { font-size: 34px; color: #FFD700; margin: 12px 0; font-weight: bold; }
+
+.overlay-screen button {
+    margin-top: 15px;
+    padding: 14px 45px;
+    font-size: 19px;
+    background: linear-gradient(135deg, #e74c3c, #c0392b);
+    color: white;
+    border: none;
+    border-radius: 28px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(231,76,60,0.4);
+}
+
+.overlay-screen button:hover { transform: scale(1.07); }
+
+.instructions {
+    background: rgba(255,255,255,0.08);
+    padding: 12px 20px;
+    border-radius: 12px;
+    margin: 10px 0;
+    max-width: 520px;
+}
+
+.instructions p { margin: 4px 0; font-size: 13px; }
+
+/* 星评 */
+.stars-row { font-size: 32px; margin: 8px 0; }
+
+/* 窗户 */
+.window-deco {
+    position: absolute;
+    width: 26px; height: 40px;
+    background: linear-gradient(180deg, #87CEEB, #5BA3D9);
+    border-radius: 13px 13px 4px 4px;
+    border: 3px solid #aaa;
+    z-index: 1;
+}
+
+/* 自动送餐动画 */
+.fly-food {
+    position: absolute;
+    font-size: 28px;
+    z-index: 300;
+    pointer-events: none;
+    transition: all 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.3); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div class="status-bar">
+        <div class="stat">💰 <span class="val" id="scoreDisplay">0</span></div>
+        <div class="stat level-info" id="levelDisplay">第 1 关</div>
+        <div class="stat"><span class="target-info" id="targetDisplay">目标: 100</span></div>
+        <div class="stat" id="timerStat">⏱️ <span class="val" id="timerDisplay">1:30</span></div>
+        <div class="stat" id="livesStat">❤️ <span class="val" id="livesDisplay">3</span></div>
+        <div class="stat">📦 <span class="val" id="servedDisplay">0</span></div>
+    </div>
+
+    <div class="progress-bar-wrap">
+        <div class="progress-fill-bar" id="progressFill"></div>
+    </div>
+
+    <div class="combo-display" id="comboDisplay"></div>
+    <div class="level-progress" id="levelProgress" style="opacity:0;"></div>
+
+    <div class="cabin-area" id="cabinArea">
+        <div class="cabin-interior" id="cabinInterior"></div>
+    </div>
+
+    <div class="kitchen-area">
+        <div class="kitchen-header">
+            <span>🍳 厨房</span>
+            <span class="hint" id="kitchenHint">点击食材开始制作</span>
+        </div>
+        <div class="stations-area" id="stationsArea"></div>
+        <div class="tray-area">
+            <div class="tray-label">🍽️托盘</div>
+            <div class="tray-slot" id="tray0"></div>
+            <div class="tray-slot" id="tray1"></div>
+            <div class="tray-slot" id="tray2"></div>
+            <div class="tray-slot" id="tray3"></div>
+            <div class="tray-slot" id="tray4"></div>
+            <div class="tray-slot" id="tray5"></div>
+            <div class="tray-actions">
+                <button class="btn-small btn-auto" id="autoServeBtn" onclick="autoServe()">🚀 自动送</button>
+                <button class="btn-small btn-trash" onclick="clearTray()">🗑️ 清空</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 开始 -->
+    <div class="overlay-screen" id="startScreen">
+        <h1>✈️ 飞机大厨</h1>
+        <p style="font-size:18px;color:#5dade2;">空中餐厅模拟经营 · 10关挑战</p>
+        <div class="instructions">
+            <p>👀 乘客头顶气泡显示他们想要的食物</p>
+            <p>🍳 点击下方厨房工作台制作食物（有烹饪时间）</p>
+            <p>🍽️ 做好的食物进入托盘，<b>点击托盘</b>选中食物</p>
+            <p>💺 再<b>点击乘客</b>送餐 · 或者用<b>🚀自动送</b>一键送餐</p>
+            <p>⏰ 乘客耐心有限！超时会生气扣❤️</p>
+            <p>🔥 快速连续送餐可获得<b>连击加分</b></p>
+            <p>⭐ 达到目标分数即可过关，争取三星！</p>
+        </div>
+        <button onclick="startGame()">🛫 开始营业！</button>
+    </div>
+
+    <!-- 结束/过关 -->
+    <div class="overlay-screen" id="endScreen" style="display:none;">
+        <h2 id="endTitle">航班结束</h2>
+        <div class="stars-row" id="starsRow"></div>
+        <div class="final-score">分数: <span id="finalScore">0</span></div>
+        <p id="endMessage"></p>
+        <p id="statsText" style="color:#aaa;font-size:13px;"></p>
+        <button id="endBtn1" onclick="nextAction()">继续</button>
+        <button style="background:linear-gradient(135deg,#555,#333);margin-top:8px;padding:10px 30px;font-size:14px;" onclick="restartFromBeginning()">从头开始</button>
+    </div>
+</div>
+
+<script>
+// ==================== 食物 ====================
+const FOOD_ITEMS = [
+    { id:'rice',    emoji:'🍚', name:'米饭',  cookTime:1500 },
+    { id:'chicken', emoji:'🍗', name:'鸡腿',  cookTime:2500 },
+    { id:'noodles', emoji:'🍜', name:'面条',  cookTime:2000 },
+    { id:'salad',   emoji:'🥗', name:'沙拉',  cookTime:1200 },
+    { id:'juice',   emoji:'🧃', name:'果汁',  cookTime:800  },
+    { id:'coffee',  emoji:'☕', name:'咖啡',  cookTime:1000 },
+    { id:'cake',    emoji:'🍰', name:'蛋糕',  cookTime:2800 },
+    { id:'burger',  emoji:'🍔', name:'汉堡',  cookTime:2200 },
+    { id:'pizza',   emoji:'🍕', name:'披萨',  cookTime:3000 },
+    { id:'sushi',   emoji:'🍣', name:'寿司',  cookTime:2000 },
+    { id:'steak',   emoji:'🥩', name:'牛排',  cookTime:3500 },
+    { id:'wine',    emoji:'🍷', name:'红酒',  cookTime:600  },
+    { id:'soup',    emoji:'🍲', name:'浓汤',  cookTime:2600 },
+    { id:'fries',   emoji:'🍟', name:'薯条',  cookTime:1800 },
+    { id:'icecream',emoji:'🍦', name:'冰淇淋',cookTime:900  },
+    { id:'lobster', emoji:'🦞', name:'龙虾',  cookTime:4000 },
+];
+
+const PASSENGERS = ['👨','👩','👴','👵','👦','👧','🧑','👨‍💼','👩‍💼','👨‍🦰','👩‍🦰','🧓','👮','👷','💂','🧕'];
+
+// ==================== 10关 ====================
+const LEVELS = [
+    { level:1,  name:'新手航线',   rows:2, seatsPerSide:2, maxOrder:1, foodIdx:[0,4],           time:80,  orderInt:[5500,9000],  patience:28000, target:80,   star2:150,  star3:250  },
+    { level:2,  name:'国内短途',   rows:3, seatsPerSide:2, maxOrder:1, foodIdx:[0,1,4],         time:90,  orderInt:[4500,7500],  patience:25000, target:150,  star2:280,  star3:420  },
+    { level:3,  name:'国内航线',   rows:3, seatsPerSide:2, maxOrder:1, foodIdx:[0,1,2,4,5],     time:95,  orderInt:[4000,7000],  patience:23000, target:250,  star2:450,  star3:650  },
+    { level:4,  name:'亚洲航线',   rows:4, seatsPerSide:2, maxOrder:2, foodIdx:[0,1,2,3,4,5],   time:100, orderInt:[3500,6000],  patience:21000, target:400,  star2:700,  star3:1000 },
+    { level:5,  name:'欧洲航线',   rows:4, seatsPerSide:2, maxOrder:2, foodIdx:[0,1,2,3,4,5,6,7], time:105, orderInt:[3200,5500], patience:19000, target:600, star2:1000, star3:1500 },
+    { level:6,  name:'跨洋航班',   rows:4, seatsPerSide:3, maxOrder:2, foodIdx:[0,1,2,3,4,5,6,7,8,9], time:110, orderInt:[2800,5000], patience:17000, target:850, star2:1400, star3:2000 },
+    { level:7,  name:'头等舱',     rows:5, seatsPerSide:2, maxOrder:3, foodIdx:[0,1,2,3,4,5,6,7,8,9,10,11], time:110, orderInt:[2500,4500], patience:16000, target:1100, star2:1800, star3:2600 },
+    { level:8,  name:'VIP包机',    rows:5, seatsPerSide:3, maxOrder:3, foodIdx:[0,1,2,3,4,5,6,7,8,9,10,11,12,13], time:115, orderInt:[2200,4000], patience:15000, target:1500, star2:2500, star3:3500 },
+    { level:9,  name:'总统专机',   rows:6, seatsPerSide:3, maxOrder:3, foodIdx:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], time:120, orderInt:[2000,3500], patience:14000, target:2000, star2:3200, star3:4500 },
+    { level:10, name:'环球终极航班',rows:6, seatsPerSide:3, maxOrder:4, foodIdx:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], time:130, orderInt:[1800,3000], patience:12000, target:3000, star2:5000, star3:7000 },
+];
+
+const TRAY_SIZE = 6;
+
+// ==================== 状态 ====================
+let S = {
+    score:0, lives:3, level:0, time:0, running:false,
+    combo:0, comboTimer:null, served:0, missed:0, maxCombo:0,
+    seats:[], tray:Array(TRAY_SIZE).fill(null), selTray:-1,
+    stations:[], orderTO:null, gameTO:null, tickTO:null,
+};
+
+// ==================== 启动 ====================
+function startGame() {
+    hide('startScreen'); hide('endScreen');
+    S.score=0; S.lives=3; S.level=0; S.combo=0; S.served=0; S.missed=0; S.maxCombo=0;
+    S.selTray=-1; S.tray=Array(TRAY_SIZE).fill(null);
+    clearTimers();
+    startLevel();
+}
+
+function restartFromBeginning() { startGame(); }
+
+function nextAction() {
+    hide('endScreen');
+    const lvl = LEVELS[S.level];
+    if (S.score >= lvl.target && S.level < LEVELS.length-1) {
+        S.level++;
+        startLevel();
+    } else {
+        startLevel(); // 重试当前关
+    }
+}
+
+function startLevel() {
+    hide('endScreen');
+    const lvl = LEVELS[S.level];
+    S.time = lvl.time;
+    S.running = true;
+    S.tray = Array(TRAY_SIZE).fill(null);
+    S.selTray = -1;
+    S.combo = 0;
+    clearTimers();
+    buildCabin(lvl);
+    buildStations(lvl);
+    renderTray();
+    updateUI();
+
+    showProgress(`✈️ 第${lvl.level}关: ${lvl.name} | 目标: ${lvl.target}分 | 每人最多${lvl.maxOrder}道菜 | ${lvl.time}秒`);
+
+    S.gameTO = setInterval(() => {
+        S.time--;
+        updateUI();
+        if (S.time <= 0) endLevel();
+    }, 1000);
+
+    scheduleOrder();
+    S.tickTO = setInterval(tickPatience, 200);
+}
+
+function endLevel() {
+    S.running = false;
+    clearTimers();
+    const lvl = LEVELS[S.level];
+    showEndScreen(S.score >= lvl.target);
+}
+
+function clearTimers() {
+    clearTimeout(S.orderTO); clearInterval(S.gameTO); clearInterval(S.tickTO);
+    // 清除所有station cooking timers
+    S.stations.forEach(st => { if(st.timer) clearInterval(st.timer); });
+}
+
+function showEndScreen(passed) {
+    const el = document.getElementById('endScreen');
+    el.style.display = 'flex';
+    const lvl = LEVELS[S.level];
+    const stars = S.score >= lvl.star3 ? 3 : S.score >= lvl.star2 ? 2 : passed ? 1 : 0;
+
+    document.getElementById('endTitle').textContent = passed ? '🎉 过关！' : '😢 未达标';
+    document.getElementById('endTitle').style.color = passed ? '#FFD700' : '#e74c3c';
+    document.getElementById('starsRow').textContent = '⭐'.repeat(stars) + '☆'.repeat(3-stars);
+    document.getElementById('finalScore').textContent = S.score;
+    document.getElementById('endMessage').textContent = passed
+        ? (S.level >= LEVELS.length-1 ? '🏆 恭喜通关所有10关！你是传奇大厨！' : `目标${lvl.target}分达成！`)
+        : `需要${lvl.target}分，还差${lvl.target - S.score}分`;
+    document.getElementById('statsText').textContent =
+        `服务 ${S.served} 单 | 错过 ${S.missed} 单 | 最大连击 ${S.maxCombo}x`;
+
+    const btn = document.getElementById('endBtn1');
+    if (passed && S.level < LEVELS.length-1) {
+        btn.textContent = '🛫 下一关';
+    } else if (passed) {
+        btn.textContent = '🎊 再来一次';
+    } else {
+        btn.textContent = '🔄 重试本关';
+    }
+}
+
+function gameOverCheck() {
+    if (S.lives <= 0) endLevel();
+}
+
+// ==================== 客舱 ====================
+function buildCabin(lvl) {
+    const cabin = document.getElementById('cabinInterior');
+    cabin.innerHTML = '';
+    S.seats = [];
+
+    for (let r = 0; r < lvl.rows; r++) {
+        const row = document.createElement('div');
+        row.className = 'seat-row';
+
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'seat-group';
+        for (let c = 0; c < lvl.seatsPerSide; c++) {
+            const seat = makeSeat(r, c, lvl);
+            leftGroup.appendChild(buildSeatEl(seat));
+        }
+        row.appendChild(leftGroup);
+
+        const aisle = document.createElement('div');
+        aisle.className = 'aisle';
+        aisle.textContent = `${r+1}排`;
+        row.appendChild(aisle);
+
+        const rightGroup = document.createElement('div');
+        rightGroup.className = 'seat-group';
+        for (let c = lvl.seatsPerSide; c < lvl.seatsPerSide*2; c++) {
+            const seat = makeSeat(r, c, lvl);
+            rightGroup.appendChild(buildSeatEl(seat));
+        }
+        row.appendChild(rightGroup);
+
+        cabin.appendChild(row);
+    }
+}
+
+function makeSeat(row, col, lvl) {
+    const has = Math.random() < 0.82;
+    const cols = ['A','B','C','D','E','F'];
+    const seat = {
+        id: `s${row}_${col}`,
+        row, col, hasPassenger: has,
+        passengerEmoji: has ? PASSENGERS[Math.floor(Math.random()*PASSENGERS.length)] : null,
+        order: null, satisfied: false,
+        label: `${row+1}${cols[col]||col}`,
+    };
+    S.seats.push(seat);
+    return seat;
+}
+
+function buildSeatEl(seat) {
+    const div = document.createElement('div');
+    div.className = `seat ${seat.hasPassenger ? '' : 'empty'}`;
+    div.id = seat.id;
+    div.innerHTML = `<span class="seat-num">${seat.label}</span>
+        <span class="passenger">${seat.hasPassenger ? seat.passengerEmoji : ''}</span>`;
+    if (seat.hasPassenger) div.addEventListener('click', () => onSeatClick(seat));
+    return div;
+}
+
+// ==================== 订单 ====================
+function scheduleOrder() {
+    if (!S.running) return;
+    const lvl = LEVELS[S.level];
+    const delay = lvl.orderInt[0] + Math.random()*(lvl.orderInt[1]-lvl.orderInt[0]);
+    S.orderTO = setTimeout(() => {
+        genOrder();
+        scheduleOrder();
+    }, delay);
+}
+
+function genOrder() {
+    if (!S.running) return;
+    const lvl = LEVELS[S.level];
+    const avail = S.seats.filter(s => s.hasPassenger && !s.order && !s.satisfied);
+    if (!avail.length) return;
+
+    const seat = avail[Math.floor(Math.random()*avail.length)];
+    const n = 1 + Math.floor(Math.random()*lvl.maxOrder);
+    const foods = [];
+    for (let i = 0; i < n; i++) {
+        const fi = lvl.foodIdx[Math.floor(Math.random()*lvl.foodIdx.length)];
+        foods.push(FOOD_ITEMS[fi].id);
+    }
+
+    seat.order = { foods, remaining:[...foods], startTime:Date.now(), patience:lvl.patience };
+    renderOrder(seat);
+}
+
+function renderOrder(seat) {
+    const el = document.getElementById(seat.id);
+    if (!el) return;
+
+    // remove old
+    const old = el.querySelector('.order-bubble');
+    if (old) old.remove();
+    const oldBar = el.querySelector('.patience-bar');
+    if (oldBar) oldBar.remove();
+
+    if (!seat.order || !seat.order.remaining.length) return;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'order-bubble';
+    bubble.id = seat.id + '_bubble';
+    seat.order.remaining.forEach(fid => {
+        const food = FOOD_ITEMS.find(f=>f.id===fid);
+        const sp = document.createElement('span');
+        sp.textContent = food.emoji;
+        bubble.appendChild(sp);
+    });
+    el.appendChild(bubble);
+
+    // patience bar
+    const bar = document.createElement('div');
+    bar.className = 'patience-bar';
+    bar.innerHTML = `<div class="patience-fill" id="${seat.id}_pf"></div>`;
+    el.appendChild(bar);
+}
+
+function tickPatience() {
+    if (!S.running) return;
+    const now = Date.now();
+    S.seats.forEach(seat => {
+        if (!seat.order) return;
+        const elapsed = now - seat.order.startTime;
+        const ratio = elapsed / seat.order.patience;
+        const remain = Math.max(0, 1-ratio);
+
+        // update patience bar
+        const pf = document.getElementById(seat.id+'_pf');
+        if (pf) {
+            pf.style.width = (remain*100)+'%';
+            pf.className = 'patience-fill' + (ratio>0.7?' danger':ratio>0.5?' warn':'');
+        }
+
+        // urgent bubble
+        const bubble = document.getElementById(seat.id+'_bubble');
+        if (bubble && ratio > 0.7) bubble.classList.add('urgent');
+
+        if (elapsed >= seat.order.patience) orderFailed(seat);
+    });
+}
+
+function orderFailed(seat) {
+    S.lives--; S.missed++; S.combo = 0;
+    updateUI();
+    const el = document.getElementById(seat.id);
+    floatText(el, '😡 超时! -❤️', '#e74c3c');
+    seat.order = null;
+    renderOrder(seat);
+    // 乘客变灰一段时间
+    seat.satisfied = true;
+    if(el) el.classList.add('empty');
+    setTimeout(() => {
+        seat.satisfied = false;
+        if(el) el.classList.remove('empty');
+    }, 10000);
+    gameOverCheck();
+}
+
+// ==================== 厨房 ====================
+function buildStations(lvl) {
+    const area = document.getElementById('stationsArea');
+    area.innerHTML = '';
+    S.stations = [];
+    lvl.foodIdx.forEach(fi => {
+        const food = FOOD_ITEMS[fi];
+        const sd = { food, cooking:false, progress:0, timer:null };
+        S.stations.push(sd);
+        const div = document.createElement('div');
+        div.className = 'station';
+        div.id = 'st_'+food.id;
+        const ct = (food.cookTime/1000).toFixed(1)+'s';
+        div.innerHTML = `<div class="icon">${food.emoji}</div>
+            <div class="label">${food.name}</div>
+            <div class="cook-time">${ct}</div>
+            <div class="prog-bar"><div class="prog-fill" id="pf_${food.id}"></div></div>`;
+        div.addEventListener('click', () => onStationClick(sd));
+        area.appendChild(div);
+    });
+}
+
+function onStationClick(st) {
+    if (!S.running || st.cooking) return;
+    if (S.tray.indexOf(null) === -1) { floatTextAt(480, 600, '托盘已满！', '#e74c3c'); return; }
+
+    st.cooking = true; st.progress = 0;
+    const el = document.getElementById('st_'+st.food.id);
+    el.classList.add('cooking');
+
+    let elapsed = 0;
+    const intv = 50;
+    st.timer = setInterval(() => {
+        elapsed += intv;
+        st.progress = Math.min(1, elapsed/st.food.cookTime);
+        const pf = document.getElementById('pf_'+st.food.id);
+        if(pf) pf.style.width = (st.progress*100)+'%';
+
+        if (elapsed >= st.food.cookTime) {
+            clearInterval(st.timer);
+            st.cooking = false; st.progress = 0;
+            el.classList.remove('cooking');
+            if(pf) pf.style.width = '0%';
+            addToTray(st.food.id);
+        }
+    }, intv);
+}
+
+// ==================== 托盘 ====================
+function addToTray(foodId) {
+    const idx = S.tray.indexOf(null);
+    if (idx === -1) return;
+    S.tray[idx] = foodId;
+    renderTray();
+    const food = FOOD_ITEMS.find(f=>f.id===foodId);
+    floatTextAt(120+idx*50, 650, food.emoji+'✓', '#27ae60');
+}
+
+function renderTray() {
+    for (let i = 0; i < TRAY_SIZE; i++) {
+        const slot = document.getElementById('tray'+i);
+        if (S.tray[i]) {
+            const food = FOOD_ITEMS.find(f=>f.id===S.tray[i]);
+            slot.textContent = food.emoji;
+            slot.className = 'tray-slot has-item' + (i===S.selTray?' selected':'');
+        } else {
+            slot.textContent = '';
+            slot.className = 'tray-slot';
+        }
+        slot.onclick = () => {
+            if (!S.tray[i]) return;
+            S.selTray = S.selTray===i ? -1 : i;
+            renderTray();
+        };
+    }
+}
+
+function clearTray() {
+    S.tray = Array(TRAY_SIZE).fill(null);
+    S.selTray = -1;
+    renderTray();
+}
+
+// ==================== 自动送餐 ====================
+function autoServe() {
+    if (!S.running) return;
+    let delivered = 0;
+
+    S.seats.forEach(seat => {
+        if (!seat.order || !seat.order.remaining.length) return;
+        // 对每个remaining食物检查托盘
+        const toDeliver = [];
+        const remainCopy = [...seat.order.remaining];
+
+        for (let ri = 0; ri < remainCopy.length; ri++) {
+            const fid = remainCopy[ri];
+            const ti = S.tray.indexOf(fid);
+            if (ti !== -1 && !toDeliver.some(d=>d.trayIdx===ti)) {
+                toDeliver.push({ trayIdx: ti, foodId: fid, remainIdx: ri });
+            }
+        }
+
+        toDeliver.forEach(d => {
+            const remIdx = seat.order.remaining.indexOf(d.foodId);
+            if (remIdx !== -1) {
+                seat.order.remaining.splice(remIdx, 1);
+                S.tray[d.trayIdx] = null;
+                delivered++;
+            }
+        });
+
+        renderOrder(seat);
+        if (seat.order && seat.order.remaining.length === 0) {
+            completeOrder(seat);
+        }
+    });
+
+    S.selTray = -1;
+    renderTray();
+
+    if (delivered > 0) {
+        floatTextAt(480, 650, `🚀 送出${delivered}道菜！`, '#3498db');
+    } else {
+        floatTextAt(480, 650, '没有可匹配的餐！', '#e67e22');
+    }
+}
+
+// ==================== 送餐 ====================
+function onSeatClick(seat) {
+    if (!S.running) return;
+    if (!seat.order || !seat.order.remaining.length) return;
+
+    if (S.selTray === -1) {
+        const el = document.getElementById(seat.id);
+        floatText(el, '先选托盘上的食物！', '#f39c12');
+        return;
+    }
+
+    const trayFood = S.tray[S.selTray];
+    const idx = seat.order.remaining.indexOf(trayFood);
+
+    if (idx === -1) {
+        const el = document.getElementById(seat.id);
+        floatText(el, '❌ 不是我要的！', '#e74c3c');
+        return;
+    }
+
+    // 成功送出一道
+    seat.order.remaining.splice(idx, 1);
+    S.tray[S.selTray] = null;
+    S.selTray = -1;
+    renderTray();
+    renderOrder(seat);
+
+    const food = FOOD_ITEMS.find(f=>f.id===trayFood);
+    const el = document.getElementById(seat.id);
+    floatText(el, food.emoji+'✓', '#27ae60');
+
+    if (seat.order.remaining.length === 0) {
+        completeOrder(seat);
+    }
+}
+
+function completeOrder(seat) {
+    const elapsed = Date.now() - seat.order.startTime;
+    const ratio = elapsed / seat.order.patience;
+
+    let pts = 10 * seat.order.foods.length;
+    // 速度奖励
+    if (ratio < 0.25) pts = Math.floor(pts * 2.5);
+    else if (ratio < 0.4) pts = Math.floor(pts * 2);
+    else if (ratio < 0.6) pts = Math.floor(pts * 1.5);
+
+    // combo
+    S.combo++;
+    S.maxCombo = Math.max(S.maxCombo, S.combo);
+    if (S.combo > 1) pts = Math.floor(pts * (1 + S.combo * 0.25));
+
+    S.score += pts;
+    S.served++;
+
+    clearTimeout(S.comboTimer);
+    S.comboTimer = setTimeout(() => { S.combo=0; updateUI(); }, 4000);
+
+    seat.order = null;
+    seat.satisfied = true;
+
+    const el = document.getElementById(seat.id);
+    if(el) el.classList.add('served');
+    floatText(el, `+${pts} 😋`, '#27ae60');
+
+    if (S.combo >= 3) floatTextAt(475, 100, `🔥 ${S.combo}连击！x${(1+S.combo*0.25).toFixed(1)}`, '#FFD700');
+
+    setTimeout(() => {
+        seat.satisfied = false;
+        if(el) el.classList.remove('served');
+    }, 6000);
+
+    updateUI();
+}
+
+// ==================== UI ====================
+function updateUI() {
+    document.getElementById('scoreDisplay').textContent = S.score;
+    document.getElementById('livesDisplay').textContent = S.lives;
+    document.getElementById('servedDisplay').textContent = S.served;
+
+    const lvl = LEVELS[S.level];
+    document.getElementById('levelDisplay').textContent = `第${lvl.level}关 ${lvl.name}`;
+    document.getElementById('targetDisplay').textContent = `目标: ${lvl.target}`;
+
+    const min = Math.floor(S.time/60);
+    const sec = S.time%60;
+    const te = document.getElementById('timerDisplay');
+    te.textContent = `${min}:${sec.toString().padStart(2,'0')}`;
+
+    const ts = document.getElementById('timerStat');
+    ts.className = S.time<=15 ? 'stat danger' : 'stat';
+    const ls = document.getElementById('livesStat');
+    ls.className = S.lives<=1 ? 'stat danger' : 'stat';
+
+    // progress
+    const pct = Math.min(100, S.score/lvl.star3*100);
+    document.getElementById('progressFill').style.width = pct+'%';
+
+    // combo
+    const ce = document.getElementById('comboDisplay');
+    if (S.combo > 1) {
+        ce.textContent = `🔥 x${S.combo} 连击！`;
+        ce.classList.add('pop');
+        setTimeout(() => ce.classList.remove('pop'), 300);
+    } else {
+        ce.textContent = '';
+    }
+}
+
+function showProgress(text) {
+    const el = document.getElementById('levelProgress');
+    el.textContent = text;
+    el.style.opacity = 1;
+    setTimeout(() => { el.style.opacity = 0; }, 4500);
+}
+
+function floatText(parent, text, color) {
+    if (!parent) return;
+    const p = document.createElement('div');
+    p.className = 'score-popup';
+    p.textContent = text;
+    p.style.color = color;
+    const rect = parent.getBoundingClientRect();
+    const contRect = document.getElementById('gameContainer').getBoundingClientRect();
+    p.style.left = (rect.left - contRect.left + rect.width/2 - 40)+'px';
+    p.style.top = (rect.top - contRect.top - 10)+'px';
+    document.getElementById('gameContainer').appendChild(p);
+    setTimeout(() => p.remove(), 1300);
+}
+
+function floatTextAt(x, y, text, color) {
+    const p = document.createElement('div');
+    p.className = 'score-popup';
+    p.textContent = text;
+    p.style.color = color;
+    p.style.left = x+'px';
+    p.style.top = y+'px';
+    document.getElementById('gameContainer').appendChild(p);
+    setTimeout(() => p.remove(), 1300);
+}
+
+function hide(id) { document.getElementById(id).style.display = 'none'; }
+
+// 窗户装饰
+(function addWindows() {
+    const c = document.getElementById('gameContainer');
+    for (let i = 0; i < 7; i++) {
+        ['0px','auto'].forEach(side => {
+            const w = document.createElement('div');
+            w.className = 'window-deco';
+            if(side==='0px') w.style.left=side; else { w.style.right='0px'; w.style.left='auto'; }
+            w.style.top = (65 + i*48) + 'px';
+            c.appendChild(w);
+        });
+    }
+})();
+</script>
+</body>
+</html>

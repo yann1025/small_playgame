@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐉 合成神龙</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    background: #0a0a1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    overflow: hidden;
+}
+
+canvas {
+    border-radius: 0 0 12px 12px;
+    cursor: pointer;
+    display: block;
+}
+
+.game-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.top-bar {
+    width: 420px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 15px;
+    background: linear-gradient(135deg, #1a0a2e, #2d1b69);
+    border-radius: 12px 12px 0 0;
+    border: 2px solid #6c3bd1;
+    border-bottom: none;
+}
+
+.top-bar .title {
+    color: #ffd700;
+    font-size: 22px;
+    font-weight: bold;
+    text-shadow: 0 0 10px rgba(255,215,0,0.5);
+}
+
+.top-bar .score {
+    color: #fff;
+    font-size: 18px;
+}
+
+.top-bar .score span {
+    color: #ffd700;
+    font-weight: bold;
+}
+
+.next-box {
+    position: absolute;
+    top: 55px;
+    right: 15px;
+    background: rgba(20,10,40,0.9);
+    border: 2px solid #6c3bd1;
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    color: #aaa;
+    font-size: 13px;
+}
+
+.next-preview {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+}
+
+.evolution-bar {
+    width: 420px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px;
+    background: rgba(20,10,40,0.8);
+    border-radius: 0 0 12px 12px;
+    border: 2px solid #6c3bd1;
+    border-top: 1px solid #3a2070;
+    margin-top: -2px;
+}
+
+.evo-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 34px;
+}
+
+.evo-circle {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    border: 2px solid #333;
+    transition: all 0.3s;
+}
+
+.evo-circle.unlocked {
+    border-color: #ffd700;
+    box-shadow: 0 0 8px rgba(255,215,0,0.4);
+}
+
+.evo-name {
+    color: #666;
+    font-size: 8px;
+    margin-top: 2px;
+}
+
+.evo-name.unlocked {
+    color: #ffd700;
+}
+
+/* 游戏结束 */
+.overlay {
+    position: absolute;
+    top: 45px;
+    left: 0;
+    width: 420px;
+    height: 620px;
+    background: rgba(0,0,0,0.88);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    border-radius: 0 0 12px 12px;
+}
+
+.overlay h2 {
+    font-size: 38px;
+    margin-bottom: 5px;
+}
+
+.overlay .sub {
+    color: #aaa;
+    font-size: 16px;
+    margin-bottom: 15px;
+}
+
+.overlay .final-score {
+    color: #ffd700;
+    font-size: 32px;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.overlay .highest-evo {
+    font-size: 50px;
+    margin: 10px 0;
+}
+
+.overlay button {
+    margin-top: 18px;
+    padding: 14px 45px;
+    font-size: 18px;
+    background: linear-gradient(135deg, #6c3bd1, #9b59b6);
+    color: white;
+    border: none;
+    border-radius: 25px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(108,59,209,0.5);
+}
+
+.overlay button:hover {
+    transform: scale(1.07);
+    box-shadow: 0 6px 25px rgba(108,59,209,0.7);
+}
+
+/* 成就弹窗 */
+.achievement {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: linear-gradient(135deg, #2d1b69, #1a0a2e);
+    border: 2px solid #ffd700;
+    border-radius: 12px;
+    padding: 12px 24px;
+    color: #ffd700;
+    font-size: 18px;
+    font-weight: bold;
+    z-index: 200;
+    opacity: 0;
+    transition: all 0.5s;
+    text-align: center;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 0 0 30px rgba(255,215,0,0.3);
+}
+
+.achievement.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+    <div class="top-bar">
+        <div class="title">🐉 合成神龙</div>
+        <div class="score">分数: <span id="scoreVal">0</span></div>
+    </div>
+
+    <div class="next-box">
+        下一个: <div class="next-preview" id="nextPreview"></div>
+    </div>
+
+    <div style="position:relative;">
+        <canvas id="canvas" width="420" height="620"></canvas>
+        <div class="overlay" id="overlay">
+            <h2 id="overTitle">🐉 游戏结束</h2>
+            <div class="sub" id="overSub"></div>
+            <div class="final-score" id="overScore"></div>
+            <div class="highest-evo" id="overEvo"></div>
+            <button onclick="restartGame()">再来一局</button>
+        </div>
+        <div class="achievement" id="achievement"></div>
+    </div>
+
+    <div class="evolution-bar" id="evoBar"></div>
+</div>
+
+<script>
+// ===================== 龙族进化链 =====================
+const CREATURES = [
+    { name: '龙蛋',     emoji: '🥚', radius: 16, color: '#F5F5DC', glow: '#FFFACD',  score: 1 },
+    { name: '蝌蚪龙',   emoji: '🐛', radius: 20, color: '#90EE90', glow: '#00FF7F',  score: 2 },
+    { name: '小蜥蜴',   emoji: '🦎', radius: 25, color: '#3CB371', glow: '#2E8B57',  score: 4 },
+    { name: '小蛇龙',   emoji: '🐍', radius: 30, color: '#6B8E23', glow: '#9ACD32',  score: 8 },
+    { name: '幼龙',     emoji: '🐊', radius: 36, color: '#2E8B57', glow: '#00FA9A',  score: 16 },
+    { name: '飞蜥',     emoji: '🦅', radius: 42, color: '#4682B4', glow: '#87CEEB',  score: 32 },
+    { name: '火龙',     emoji: '🔥', radius: 48, color: '#FF4500', glow: '#FF6347',  score: 64 },
+    { name: '冰龙',     emoji: '❄️', radius: 54, color: '#00BFFF', glow: '#87CEFA',  score: 128 },
+    { name: '雷龙',     emoji: '⚡', radius: 60, color: '#FFD700', glow: '#FFA500',  score: 256 },
+    { name: '暗龙',     emoji: '🌑', radius: 67, color: '#4B0082', glow: '#8A2BE2',  score: 512 },
+    { name: '光龙',     emoji: '✨', radius: 74, color: '#FFD700', glow: '#FFFAF0',  score: 1024 },
+    { name: '神龙',     emoji: '🐉', radius: 82, color: '#FF1493', glow: '#FFD700',  score: 2048 },
+];
+
+// ===================== 物理系统 =====================
+const W = 420, H = 620;
+const GRAVITY = 0.45;
+const DAMPING = 0.65;
+const FRICTION = 0.75;
+const WALL_DAMP = 0.4;
+const DANGER_Y = 85;
+const ITER = 5;
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let balls = [];
+let score = 0;
+let gameOver = false;
+let mouseX = W / 2;
+let currentLevel = 0;
+let nextLevel = 0;
+let canDrop = true;
+let dropCD = false;
+let dangerFrames = 0;
+const DANGER_LIMIT = 150;
+let particles = [];
+let mergeFlashes = [];
+let unlockedMax = -1;
+let shakeAmount = 0;
+let bgStars = [];
+
+// 背景星星
+for (let i = 0; i < 80; i++) {
+    bgStars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.5 + 0.3,
+        speed: Math.random() * 0.3 + 0.1,
+        alpha: Math.random() * 0.5 + 0.3,
+    });
+}
+
+class Ball {
+    constructor(x, y, level) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.level = level;
+        this.radius = CREATURES[level].radius;
+        this.color = CREATURES[level].color;
+        this.glow = CREATURES[level].glow;
+        this.emoji = CREATURES[level].emoji;
+        this.merging = false;
+        this.fresh = true;
+        this.freshTimer = 0;
+        this.id = Math.random();
+        this.rotation = 0;
+        this.rotSpeed = (Math.random() - 0.5) * 0.02;
+    }
+
+    update() {
+        if (this.merging) return;
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.rotation += this.rotSpeed;
+
+        // 减速
+        this.vx *= 0.999;
+
+        // 底部
+        if (this.y + this.radius > H) {
+            this.y = H - this.radius;
+            this.vy *= -DAMPING;
+            this.vx *= FRICTION;
+            if (Math.abs(this.vy) < 0.5) this.vy = 0;
+        }
+        // 左右
+        if (this.x - this.radius < 0) {
+            this.x = this.radius;
+            this.vx *= -WALL_DAMP;
+        }
+        if (this.x + this.radius > W) {
+            this.x = W - this.radius;
+            this.vx *= -WALL_DAMP;
+        }
+
+        this.freshTimer++;
+        if (this.freshTimer > 12) this.fresh = false;
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        // 外发光
+        const glowSize = this.radius * 1.6;
+        const grd = ctx.createRadialGradient(0, 0, this.radius * 0.5, 0, 0, glowSize);
+        grd.addColorStop(0, this.glow + '40');
+        grd.addColorStop(1, this.glow + '00');
+        ctx.beginPath();
+        ctx.arc(0, 0, glowSize, 0, Math.PI * 2);
+        ctx.fillStyle = grd;
+        ctx.fill();
+
+        // 主体
+        const bodyGrd = ctx.createRadialGradient(
+            -this.radius * 0.25, -this.radius * 0.25, this.radius * 0.1,
+            0, 0, this.radius
+        );
+        bodyGrd.addColorStop(0, this.lighten(this.color, 60));
+        bodyGrd.addColorStop(0.7, this.color);
+        bodyGrd.addColorStop(1, this.darken(this.color, 30));
+        
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = bodyGrd;
+        ctx.fill();
+
+        // 边框
+        ctx.strokeStyle = this.glow + '80';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // emoji
+        ctx.rotate(this.rotation);
+        ctx.font = `${this.radius * 1.1}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.emoji, 0, 1);
+        
+        ctx.restore();
+    }
+
+    lighten(hex, amt) {
+        let c = parseInt(hex.replace('#', ''), 16);
+        let r = Math.min(255, (c >> 16) + amt);
+        let g = Math.min(255, ((c >> 8) & 0xFF) + amt);
+        let b = Math.min(255, (c & 0xFF) + amt);
+        return `rgb(${r},${g},${b})`;
+    }
+
+    darken(hex, amt) {
+        let c = parseInt(hex.replace('#', ''), 16);
+        let r = Math.max(0, (c >> 16) - amt);
+        let g = Math.max(0, ((c >> 8) & 0xFF) - amt);
+        let b = Math.max(0, (c & 0xFF) - amt);
+        return `rgb(${r},${g},${b})`;
+    }
+}
+
+// ===================== 碰撞 =====================
+function resolveCollisions() {
+    for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+            const a = balls[i], b = balls[j];
+            if (a.merging || b.merging) continue;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const minD = a.radius + b.radius;
+
+            if (dist < minD) {
+                // 合成
+                if (a.level === b.level && a.level < CREATURES.length - 1) {
+                    doMerge(a, b);
+                    return true;
+                }
+
+                // 分离
+                const overlap = minD - dist;
+                const nx = dx / (dist || 1);
+                const ny = dy / (dist || 1);
+                const total = a.radius + b.radius;
+                const rA = b.radius / total;
+                const rB = a.radius / total;
+
+                a.x -= nx * overlap * rA;
+                a.y -= ny * overlap * rA;
+                b.x += nx * overlap * rB;
+                b.y += ny * overlap * rB;
+
+                const relVx = a.vx - b.vx;
+                const relVy = a.vy - b.vy;
+                const dot = relVx * nx + relVy * ny;
+
+                if (dot > 0) {
+                    const d = DAMPING * 0.7;
+                    a.vx -= dot * nx * rA * d;
+                    a.vy -= dot * ny * rA * d;
+                    b.vx += dot * nx * rB * d;
+                    b.vy += dot * ny * rB * d;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+function doMerge(a, b) {
+    const nl = a.level + 1;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+
+    a.merging = true;
+    b.merging = true;
+
+    // 新球
+    const nb = new Ball(mx, my, nl);
+    nb.fresh = false;
+    nb.freshTimer = 100;
+    nb.vy = -3;
+    nb.vx = (Math.random() - 0.5) * 2;
+
+    balls = balls.filter(x => x !== a && x !== b);
+    balls.push(nb);
+
+    // 加分
+    score += CREATURES[nl].score;
+    document.getElementById('scoreVal').textContent = score;
+
+    // 解锁检查
+    if (nl > unlockedMax) {
+        unlockedMax = nl;
+        updateEvoBar();
+        showAchievement(`🎉 解锁 ${CREATURES[nl].emoji} ${CREATURES[nl].name}！`);
+    }
+
+    // 特效
+    spawnMergeParticles(mx, my, CREATURES[nl]);
+    mergeFlashes.push({ x: mx, y: my, radius: CREATURES[nl].radius, color: CREATURES[nl].glow, life: 20 });
+    shakeAmount = 5 + nl * 1.5;
+
+    // 神龙！
+    if (nl === CREATURES.length - 1) {
+        spawnDragonCelebration(mx, my);
+        showAchievement('🐉🎊 恭喜合成神龙！！！ 🎊🐉');
+    }
+}
+
+// ===================== 粒子特效 =====================
+function spawnMergeParticles(x, y, creature) {
+    const count = 15 + creature.radius;
+    for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+        const speed = 2 + Math.random() * 5;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 2,
+            radius: 1.5 + Math.random() * 3,
+            color: creature.glow,
+            life: 30 + Math.random() * 20,
+            maxLife: 50,
+            type: 'circle',
+        });
+    }
+    // 火花
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 8,
+            vy: -Math.random() * 8 - 3,
+            radius: 2 + Math.random() * 2,
+            color: '#FFD700',
+            life: 25 + Math.random() * 15,
+            maxLife: 40,
+            type: 'star',
+        });
+    }
+}
+
+function spawnDragonCelebration(x, y) {
+    const colors = ['#FF1493', '#FFD700', '#00FF7F', '#FF4500', '#8A2BE2', '#00BFFF'];
+    for (let i = 0; i < 120; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 10;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 4,
+            radius: 2 + Math.random() * 4,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: 50 + Math.random() * 40,
+            maxLife: 90,
+            type: Math.random() > 0.5 ? 'star' : 'circle',
+        });
+    }
+    shakeAmount = 20;
+}
+
+function updateParticles() {
+    particles = particles.filter(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.vx *= 0.98;
+        p.life--;
+        return p.life > 0;
+    });
+}
+
+function drawParticles() {
+    particles.forEach(p => {
+        const alpha = Math.min(1, p.life / (p.maxLife * 0.4));
+        ctx.globalAlpha = alpha;
+
+        if (p.type === 'star') {
+            drawStar(ctx, p.x, p.y, p.radius, p.color);
+        } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+        }
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawStar(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+        const angle = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawMergeFlashes() {
+    mergeFlashes = mergeFlashes.filter(f => {
+        const progress = 1 - f.life / 20;
+        const scale = 1 + Math.sin(progress * Math.PI) * 0.6;
+        const alpha = 0.7 * (1 - progress);
+
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.scale(scale, scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius * 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = f.color;
+        ctx.globalAlpha = alpha;
+        ctx.fill();
+        ctx.restore();
+
+        f.life--;
+        return f.life > 0;
+    });
+}
+
+// ===================== 游戏逻辑 =====================
+function getDropLevel() {
+    // 前5种
+    const w = [35, 28, 20, 12, 5];
+    const total = w.reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < w.length; i++) {
+        r -= w[i];
+        if (r <= 0) return i;
+    }
+    return 0;
+}
+
+function dropBall(x) {
+    if (!canDrop || gameOver || dropCD) return;
+    const r = CREATURES[currentLevel].radius;
+    const cx = Math.max(r + 2, Math.min(W - r - 2, x));
+
+    const b = new Ball(cx, r + 10, currentLevel);
+    b.vy = 2;
+    balls.push(b);
+
+    currentLevel = nextLevel;
+    nextLevel = getDropLevel();
+    updateNextPreview();
+
+    dropCD = true;
+    setTimeout(() => { dropCD = false; }, 450);
+}
+
+function checkDanger() {
+    let any = false;
+    for (const b of balls) {
+        if (b.fresh) continue;
+        if (b.y - b.radius < DANGER_Y) {
+            any = true;
+            break;
+        }
+    }
+    if (any) {
+        dangerFrames++;
+        if (dangerFrames >= DANGER_LIMIT) {
+            gameOver = true;
+            showGameOver();
+        }
+    } else {
+        dangerFrames = Math.max(0, dangerFrames - 3);
+    }
+}
+
+function showGameOver() {
+    const ov = document.getElementById('overlay');
+    ov.style.display = 'flex';
+
+    const highest = Math.max(0, unlockedMax);
+    const c = CREATURES[highest];
+
+    if (highest === CREATURES.length - 1) {
+        document.getElementById('overTitle').textContent = '🎊 通关！';
+        document.getElementById('overSub').textContent = '你成功合成了传说中的神龙！';
+    } else {
+        document.getElementById('overTitle').textContent = '💫 游戏结束';
+        document.getElementById('overSub').textContent = `最高进化: ${c.name}`;
+    }
+    document.getElementById('overScore').textContent = `分数: ${score}`;
+    document.getElementById('overEvo').textContent = c.emoji;
+}
+
+function restartGame() {
+    balls = [];
+    score = 0;
+    gameOver = false;
+    dangerFrames = 0;
+    canDrop = true;
+    dropCD = false;
+    unlockedMax = -1;
+    particles = [];
+    mergeFlashes = [];
+    shakeAmount = 0;
+
+    currentLevel = getDropLevel();
+    nextLevel = getDropLevel();
+
+    document.getElementById('scoreVal').textContent = 0;
+    document.getElementById('overlay').style.display = 'none';
+    updateNextPreview();
+    updateEvoBar();
+}
+
+// ===================== UI =====================
+function updateNextPreview() {
+    const el = document.getElementById('nextPreview');
+    const c = CREATURES[nextLevel];
+    el.style.background = c.color;
+    el.textContent = c.emoji;
+    el.style.border = `2px solid ${c.glow}`;
+}
+
+function updateEvoBar() {
+    const bar = document.getElementById('evoBar');
+    bar.innerHTML = '';
+    CREATURES.forEach((c, i) => {
+        const item = document.createElement('div');
+        item.className = 'evo-item';
+
+        const circle = document.createElement('div');
+        circle.className = 'evo-circle' + (i <= unlockedMax ? ' unlocked' : '');
+        circle.style.background = i <= unlockedMax ? c.color : '#222';
+        circle.textContent = i <= unlockedMax ? c.emoji : '?';
+        circle.style.fontSize = '13px';
+
+        const name = document.createElement('div');
+        name.className = 'evo-name' + (i <= unlockedMax ? ' unlocked' : '');
+        name.textContent = i <= unlockedMax ? c.name : '???';
+
+        item.appendChild(circle);
+        item.appendChild(name);
+        bar.appendChild(item);
+    });
+}
+
+let achievementTimer = null;
+function showAchievement(text) {
+    const el = document.getElementById('achievement');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(achievementTimer);
+    achievementTimer = setTimeout(() => {
+        el.classList.remove('show');
+    }, 3000);
+}
+
+// ===================== 绘制 =====================
+function drawBackground() {
+    // 深空背景
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0a0a1a');
+    bg.addColorStop(0.5, '#12082a');
+    bg.addColorStop(1, '#1a1040');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 星星
+    bgStars.forEach(s => {
+        s.y += s.speed;
+        if (s.y > H) { s.y = 0; s.x = Math.random() * W; }
+        const twinkle = 0.5 + 0.5 * Math.sin(Date.now() * 0.003 + s.x);
+        ctx.globalAlpha = s.alpha * twinkle;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // 格子
+    ctx.fillStyle = 'rgba(255,255,255,0.015)';
+    for (let i = 0; i < W; i += 42) {
+        for (let j = 0; j < H; j += 42) {
+            if ((Math.floor(i / 42) + Math.floor(j / 42)) % 2 === 0) {
+                ctx.fillRect(i, j, 42, 42);
+            }
+        }
+    }
+}
+
+function drawDangerLine() {
+    ctx.save();
+    ctx.setLineDash([8, 8]);
+    const alpha = dangerFrames > 0 ? 0.3 + 0.7 * (dangerFrames / DANGER_LIMIT) : 0.12;
+    ctx.strokeStyle = `rgba(255, 50, 50, ${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, DANGER_Y);
+    ctx.lineTo(W, DANGER_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 危险区域发光
+    if (dangerFrames > 50) {
+        const flash = Math.sin(Date.now() * 0.01) * 0.08 + 0.08;
+        ctx.fillStyle = `rgba(255, 30, 30, ${flash})`;
+        ctx.fillRect(0, 0, W, DANGER_Y);
+    }
+    ctx.restore();
+}
+
+function drawDropPreview() {
+    if (gameOver || dropCD) return;
+    const r = CREATURES[currentLevel].radius;
+    const cx = Math.max(r + 2, Math.min(W - r - 2, mouseX));
+    const c = CREATURES[currentLevel];
+
+    // 引导线
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, r + 10);
+    ctx.lineTo(cx, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 预览球
+    ctx.globalAlpha = 0.5;
+    const grd = ctx.createRadialGradient(cx - r * 0.2, r + 10 - r * 0.2, r * 0.1, cx, r + 10, r);
+    grd.addColorStop(0, c.glow);
+    grd.addColorStop(1, c.color);
+    ctx.beginPath();
+    ctx.arc(cx, r + 10, r, 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    ctx.font = `${r * 1.0}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(c.emoji, cx, r + 11);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+}
+
+// 边框装饰
+function drawBorders() {
+    // 左右
+    const lg = ctx.createLinearGradient(0, 0, 5, 0);
+    lg.addColorStop(0, '#6c3bd180');
+    lg.addColorStop(1, 'transparent');
+    ctx.fillStyle = lg;
+    ctx.fillRect(0, 0, 5, H);
+
+    const rg = ctx.createLinearGradient(W, 0, W - 5, 0);
+    rg.addColorStop(0, '#6c3bd180');
+    rg.addColorStop(1, 'transparent');
+    ctx.fillStyle = rg;
+    ctx.fillRect(W - 5, 0, 5, H);
+
+    // 底部
+    const bg = ctx.createLinearGradient(0, H, 0, H - 5);
+    bg.addColorStop(0, '#6c3bd180');
+    bg.addColorStop(1, 'transparent');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, H - 5, W, 5);
+}
+
+// ===================== 主循环 =====================
+function gameLoop() {
+    // 屏幕震动
+    ctx.save();
+    if (shakeAmount > 0.5) {
+        ctx.translate(
+            (Math.random() - 0.5) * shakeAmount,
+            (Math.random() - 0.5) * shakeAmount
+        );
+        shakeAmount *= 0.88;
+    } else {
+        shakeAmount = 0;
+    }
+
+    drawBackground();
+
+    if (!gameOver) {
+        for (let it = 0; it < ITER; it++) {
+            if (resolveCollisions()) break;
+        }
+        balls.forEach(b => b.update());
+        checkDanger();
+    }
+
+    drawDangerLine();
+    drawDropPreview();
+    drawMergeFlashes();
+    balls.forEach(b => b.draw(ctx));
+    updateParticles();
+    drawParticles();
+    drawBorders();
+
+    ctx.restore();
+    requestAnimationFrame(gameLoop);
+}
+
+// ===================== 输入 =====================
+canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = (e.clientX - rect.left) * (W / rect.width);
+});
+
+canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (W / rect.width);
+    dropBall(x);
+});
+
+canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    mouseX = (e.touches[0].clientX - rect.left) * (W / rect.width);
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+    e.preventDefault();
+    dropBall(mouseX);
+});
+
+// ===================== 初始化 =====================
+currentLevel = getDropLevel();
+nextLevel = getDropLevel();
+updateNextPreview();
+updateEvoBar();
+gameLoop();
+</script>
+</body>
+</html>

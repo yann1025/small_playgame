@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>合成大西瓜</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Arial', sans-serif;
+    overflow: hidden;
+}
+
+.game-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 400px;
+    margin-bottom: 10px;
+    padding: 0 5px;
+}
+
+.score-board {
+    color: #fff;
+    font-size: 24px;
+    font-weight: bold;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+}
+
+.next-fruit {
+    display: flex;
+    align-items: center;
+    color: #fff;
+    font-size: 16px;
+}
+
+.next-fruit-preview {
+    width: 40px;
+    height: 40px;
+    margin-left: 10px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+}
+
+#gameCanvas {
+    border: 3px solid #e94560;
+    border-top: none;
+    border-radius: 0 0 15px 15px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%);
+    cursor: pointer;
+    box-shadow: 0 0 30px rgba(233, 69, 96, 0.3);
+}
+
+.danger-line {
+    width: 400px;
+    height: 3px;
+    background: repeating-linear-gradient(
+        90deg,
+        #e94560 0px,
+        #e94560 10px,
+        transparent 10px,
+        transparent 20px
+    );
+    opacity: 0.7;
+}
+
+.game-over-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.8);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-radius: 0 0 15px 15px;
+    z-index: 10;
+}
+
+.game-over-overlay h2 {
+    color: #e94560;
+    font-size: 36px;
+    margin-bottom: 10px;
+}
+
+.game-over-overlay p {
+    color: #fff;
+    font-size: 20px;
+    margin-bottom: 20px;
+}
+
+.btn {
+    padding: 12px 30px;
+    font-size: 18px;
+    border: none;
+    border-radius: 25px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #e94560, #c23152);
+    color: white;
+    font-weight: bold;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4);
+}
+
+.btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 20px rgba(233, 69, 96, 0.6);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 10px;
+    width: 400px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    color: #aaa;
+    font-size: 12px;
+}
+
+.legend-circle {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+}
+
+/* 合成动画 */
+@keyframes mergeFlash {
+    0% { transform: scale(1); filter: brightness(1); }
+    50% { transform: scale(1.3); filter: brightness(1.5); }
+    100% { transform: scale(1); filter: brightness(1); }
+}
+
+.drop-indicator {
+    position: absolute;
+    border-left: 2px dashed rgba(255,255,255,0.3);
+    pointer-events: none;
+    z-index: 5;
+}
+</style>
+</head>
+<body>
+<div class="game-wrapper">
+    <div class="header">
+        <div class="score-board">🏆 分数: <span id="score">0</span></div>
+        <div class="next-fruit">
+            下一个:
+            <div class="next-fruit-preview" id="nextFruit"></div>
+        </div>
+    </div>
+    <div class="danger-line"></div>
+    <div style="position: relative;">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        <div class="game-over-overlay" id="gameOverOverlay" style="display:none; width:400px; height:600px;">
+            <h2>游戏结束!</h2>
+            <p>最终分数: <span id="finalScore">0</span></p>
+            <button class="btn" onclick="restartGame()">再来一局</button>
+        </div>
+    </div>
+    <div class="legend" id="legend"></div>
+</div>
+
+<script>
+// ============ 水果配置 ============
+const FRUITS = [
+    { name: '🍇', radius: 15, color: '#8B5CF6', score: 1 },
+    { name: '🍒', radius: 20, color: '#EF4444', score: 2 },
+    { name: '🍊', radius: 28, color: '#F97316', score: 4 },
+    { name: '🍋', radius: 34, color: '#EAB308', score: 8 },
+    { name: '🥝', radius: 40, color: '#22C55E', score: 16 },
+    { name: '🍑', radius: 46, color: '#FB923C', score: 32 },
+    { name: '🍎', radius: 52, color: '#DC2626', score: 64 },
+    { name: '🍐', radius: 58, color: '#A3E635', score: 128 },
+    { name: '🥥', radius: 64, color: '#D2B48C', score: 256 },
+    { name: '🍈', radius: 72, color: '#86EFAC', score: 512 },
+    { name: '🍉', radius: 82, color: '#16A34A', score: 1024 },
+];
+
+// ============ 物理引擎 ============
+const GRAVITY = 0.4;
+const DAMPING = 0.7;
+const FRICTION = 0.8;
+const WALL_DAMPING = 0.5;
+const CANVAS_WIDTH = 400;
+const CANVAS_HEIGHT = 600;
+const DANGER_Y = 80;
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let fruits = [];
+let score = 0;
+let gameOver = false;
+let currentFruitLevel = 0;
+let nextFruitLevel = 0;
+let mouseX = CANVAS_WIDTH / 2;
+let canDrop = true;
+let dropCooldown = false;
+let mergeAnimations = [];
+let dangerTimer = 0;
+const DANGER_TIME_LIMIT = 180; // 3 seconds at 60fps
+
+class Fruit {
+    constructor(x, y, level) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.level = level;
+        this.radius = FRUITS[level].radius;
+        this.color = FRUITS[level].color;
+        this.emoji = FRUITS[level].name;
+        this.settled = false;
+        this.merging = false;
+        this.mergeScale = 1;
+        this.id = Math.random();
+        this.justDropped = true;
+        this.dropTimer = 0;
+    }
+
+    update() {
+        if (this.merging) return;
+        
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+        
+        // 底部碰撞
+        if (this.y + this.radius > CANVAS_HEIGHT) {
+            this.y = CANVAS_HEIGHT - this.radius;
+            this.vy *= -DAMPING;
+            this.vx *= FRICTION;
+            if (Math.abs(this.vy) < 0.5) this.vy = 0;
+        }
+        
+        // 左右墙壁碰撞
+        if (this.x - this.radius < 0) {
+            this.x = this.radius;
+            this.vx *= -WALL_DAMPING;
+        }
+        if (this.x + this.radius > CANVAS_WIDTH) {
+            this.x = CANVAS_WIDTH - this.radius;
+            this.vx *= -WALL_DAMPING;
+        }
+        
+        this.dropTimer++;
+        if (this.dropTimer > 10) {
+            this.justDropped = false;
+        }
+        
+        this.settled = Math.abs(this.vx) < 0.1 && Math.abs(this.vy) < 0.1;
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.mergeScale, this.mergeScale);
+        
+        // 绘制水果圆
+        const gradient = ctx.createRadialGradient(-this.radius*0.3, -this.radius*0.3, this.radius*0.1, 0, 0, this.radius);
+        gradient.addColorStop(0, this.lightenColor(this.color, 40));
+        gradient.addColorStop(1, this.color);
+        
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = gradient;
+        ctx.fill();
+        ctx.strokeStyle = this.darkenColor(this.color, 30);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // 绘制emoji
+        ctx.font = `${this.radius * 1.0}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.emoji, 0, 2);
+        
+        ctx.restore();
+    }
+
+    lightenColor(hex, percent) {
+        const num = parseInt(hex.replace('#', ''), 16);
+        const amt = Math.round(2.55 * percent);
+        const R = Math.min(255, (num >> 16) + amt);
+        const G = Math.min(255, (num >> 8 & 0x00FF) + amt);
+        const B = Math.min(255, (num & 0x0000FF) + amt);
+        return `rgb(${R},${G},${B})`;
+    }
+
+    darkenColor(hex, percent) {
+        const num = parseInt(hex.replace('#', ''), 16);
+        const amt = Math.round(2.55 * percent);
+        const R = Math.max(0, (num >> 16) - amt);
+        const G = Math.max(0, (num >> 8 & 0x00FF) - amt);
+        const B = Math.max(0, (num & 0x0000FF) - amt);
+        return `rgb(${R},${G},${B})`;
+    }
+}
+
+// ============ 碰撞检测与处理 ============
+function checkCollisions() {
+    for (let i = 0; i < fruits.length; i++) {
+        for (let j = i + 1; j < fruits.length; j++) {
+            const a = fruits[i];
+            const b = fruits[j];
+            if (a.merging || b.merging) continue;
+            
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const minDist = a.radius + b.radius;
+            
+            if (dist < minDist) {
+                // 同级合并
+                if (a.level === b.level && a.level < FRUITS.length - 1) {
+                    mergeFruits(a, b);
+                    return; // 一次只处理一个合并
+                }
+                
+                // 物理碰撞分离
+                const overlap = minDist - dist;
+                const nx = dx / (dist || 1);
+                const ny = dy / (dist || 1);
+                
+                const totalMass = a.radius + b.radius;
+                const ratioA = b.radius / totalMass;
+                const ratioB = a.radius / totalMass;
+                
+                a.x -= nx * overlap * ratioA;
+                a.y -= ny * overlap * ratioA;
+                b.x += nx * overlap * ratioB;
+                b.y += ny * overlap * ratioB;
+                
+                // 弹性碰撞
+                const relVx = a.vx - b.vx;
+                const relVy = a.vy - b.vy;
+                const relDot = relVx * nx + relVy * ny;
+                
+                if (relDot > 0) {
+                    const dampFactor = DAMPING * 0.8;
+                    a.vx -= relDot * nx * ratioA * dampFactor;
+                    a.vy -= relDot * ny * ratioA * dampFactor;
+                    b.vx += relDot * nx * ratioB * dampFactor;
+                    b.vy += relDot * ny * ratioB * dampFactor;
+                }
+            }
+        }
+    }
+}
+
+function mergeFruits(a, b) {
+    const newLevel = a.level + 1;
+    const newX = (a.x + b.x) / 2;
+    const newY = (a.y + b.y) / 2;
+    
+    // 标记旧水果
+    a.merging = true;
+    b.merging = true;
+    
+    // 添加合并动画
+    mergeAnimations.push({
+        x: newX,
+        y: newY,
+        radius: FRUITS[newLevel].radius,
+        color: FRUITS[newLevel].color,
+        timer: 15,
+        maxTimer: 15
+    });
+    
+    // 创建新水果
+    const newFruit = new Fruit(newX, newY, newLevel);
+    newFruit.justDropped = false;
+    newFruit.dropTimer = 100;
+    newFruit.vy = -2;
+    
+    // 移除旧水果，添加新水果
+    fruits = fruits.filter(f => f !== a && f !== b);
+    fruits.push(newFruit);
+    
+    // 加分
+    score += FRUITS[newLevel].score;
+    document.getElementById('score').textContent = score;
+    
+    // 合成大西瓜特效
+    if (newLevel === FRUITS.length - 1) {
+        celebrateWatermelon(newX, newY);
+    }
+}
+
+// ============ 特效 ============
+let particles = [];
+
+function celebrateWatermelon(x, y) {
+    for (let i = 0; i < 50; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            vx: (Math.random() - 0.5) * 15,
+            vy: (Math.random() - 0.5) * 15 - 5,
+            radius: Math.random() * 5 + 2,
+            color: ['#16A34A', '#EF4444', '#22C55E', '#FCD34D', '#F97316'][Math.floor(Math.random() * 5)],
+            life: 60 + Math.random() * 30
+        });
+    }
+}
+
+function updateParticles() {
+    particles = particles.filter(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.15;
+        p.life--;
+        p.vx *= 0.99;
+        return p.life > 0;
+    });
+}
+
+function drawParticles() {
+    particles.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life / 90;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    });
+}
+
+// ============ 游戏逻辑 ============
+function getRandomDropLevel() {
+    // 只掉落前5种小水果
+    const weights = [30, 25, 20, 15, 10];
+    const total = weights.reduce((s, w) => s + w, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < weights.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return i;
+    }
+    return 0;
+}
+
+function initGame() {
+    fruits = [];
+    score = 0;
+    gameOver = false;
+    canDrop = true;
+    dropCooldown = false;
+    mergeAnimations = [];
+    particles = [];
+    dangerTimer = 0;
+    currentFruitLevel = getRandomDropLevel();
+    nextFruitLevel = getRandomDropLevel();
+    document.getElementById('score').textContent = 0;
+    document.getElementById('gameOverOverlay').style.display = 'none';
+    updateNextFruitDisplay();
+    buildLegend();
+}
+
+function updateNextFruitDisplay() {
+    const el = document.getElementById('nextFruit');
+    const f = FRUITS[nextFruitLevel];
+    el.style.background = f.color;
+    el.textContent = f.name;
+}
+
+function dropFruit(x) {
+    if (!canDrop || gameOver || dropCooldown) return;
+    
+    const r = FRUITS[currentFruitLevel].radius;
+    const clampedX = Math.max(r, Math.min(CANVAS_WIDTH - r, x));
+    
+    const fruit = new Fruit(clampedX, r + 5, currentFruitLevel);
+    fruit.vy = 1;
+    fruits.push(fruit);
+    
+    currentFruitLevel = nextFruitLevel;
+    nextFruitLevel = getRandomDropLevel();
+    updateNextFruitDisplay();
+    
+    dropCooldown = true;
+    setTimeout(() => {
+        dropCooldown = false;
+    }, 400);
+}
+
+function checkGameOver() {
+    let anyAboveLine = false;
+    for (const fruit of fruits) {
+        if (fruit.justDropped) continue;
+        if (fruit.y - fruit.radius < DANGER_Y) {
+            anyAboveLine = true;
+            break;
+        }
+    }
+    
+    if (anyAboveLine) {
+        dangerTimer++;
+        if (dangerTimer > DANGER_TIME_LIMIT) {
+            gameOver = true;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverOverlay').style.display = 'flex';
+        }
+    } else {
+        dangerTimer = Math.max(0, dangerTimer - 2);
+    }
+}
+
+// ============ 渲染 ============
+function drawDangerLine() {
+    ctx.save();
+    ctx.setLineDash([10, 10]);
+    const alpha = dangerTimer > 0 ? 0.3 + 0.7 * (dangerTimer / DANGER_TIME_LIMIT) : 0.15;
+    ctx.strokeStyle = `rgba(233, 69, 96, ${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, DANGER_Y);
+    ctx.lineTo(CANVAS_WIDTH, DANGER_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+}
+
+function drawDropPreview() {
+    if (gameOver || dropCooldown) return;
+    
+    const r = FRUITS[currentFruitLevel].radius;
+    const clampedX = Math.max(r, Math.min(CANVAS_WIDTH - r, mouseX));
+    
+    // 虚线指示
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(clampedX, r + 5);
+    ctx.lineTo(clampedX, CANVAS_HEIGHT);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // 预览水果
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.arc(clampedX, r + 5, r, 0, Math.PI * 2);
+    ctx.fillStyle = FRUITS[currentFruitLevel].color;
+    ctx.fill();
+    ctx.font = `${r * 1.0}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(FRUITS[currentFruitLevel].name, clampedX, r + 7);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+}
+
+function drawMergeAnimations() {
+    mergeAnimations = mergeAnimations.filter(anim => {
+        const progress = 1 - anim.timer / anim.maxTimer;
+        const scale = 1 + Math.sin(progress * Math.PI) * 0.4;
+        const alpha = 0.6 * (1 - progress);
+        
+        ctx.save();
+        ctx.translate(anim.x, anim.y);
+        ctx.scale(scale, scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, anim.radius, 0, Math.PI * 2);
+        ctx.fillStyle = anim.color;
+        ctx.globalAlpha = alpha;
+        ctx.fill();
+        ctx.restore();
+        
+        anim.timer--;
+        return anim.timer > 0;
+    });
+}
+
+function gameLoop() {
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    
+    // 背景格子
+    ctx.fillStyle = 'rgba(255,255,255,0.02)';
+    for (let i = 0; i < CANVAS_WIDTH; i += 40) {
+        for (let j = 0; j < CANVAS_HEIGHT; j += 40) {
+            if ((i / 40 + j / 40) % 2 === 0) {
+                ctx.fillRect(i, j, 40, 40);
+            }
+        }
+    }
+    
+    if (!gameOver) {
+        // 多次物理迭代使堆叠更稳定
+        for (let iter = 0; iter < 3; iter++) {
+            checkCollisions();
+        }
+        fruits.forEach(f => f.update());
+        checkGameOver();
+    }
+    
+    drawDangerLine();
+    drawDropPreview();
+    drawMergeAnimations();
+    
+    fruits.forEach(f => f.draw(ctx));
+    
+    updateParticles();
+    drawParticles();
+    
+    // 危险警告闪烁
+    if (dangerTimer > 60) {
+        const flashAlpha = Math.sin(Date.now() / 100) * 0.1 + 0.1;
+        ctx.fillStyle = `rgba(233, 69, 96, ${flashAlpha})`;
+        ctx.fillRect(0, 0, CANVAS_WIDTH, DANGER_Y);
+    }
+    
+    requestAnimationFrame(gameLoop);
+}
+
+// ============ 事件 ============
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = (e.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
+});
+
+canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
+    dropFruit(x);
+});
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    mouseX = (e.touches[0].clientX - rect.left) * (CANVAS_WIDTH / rect.width);
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    dropFruit(mouseX);
+});
+
+function restartGame() {
+    initGame();
+}
+
+function buildLegend() {
+    const container = document.getElementById('legend');
+    container.innerHTML = '';
+    FRUITS.forEach((f, i) => {
+        const item = document.createElement('div');
+        item.className = 'legend-item';
+        const circle = document.createElement('div');
+        circle.className = 'legend-circle';
+        circle.style.background = f.color;
+        circle.textContent = f.name;
+        const text = document.createElement('span');
+        text.textContent = f.score;
+        item.appendChild(circle);
+        item.appendChild(text);
+        container.appendChild(item);
+    });
+}
+
+// ============ 启动 ============
+initGame();
+gameLoop();
+</script>
+</body>
+</html>
